@@ -1,0 +1,34 @@
+[Global]
+Directory=artifacts
+Logging=DEBUG
+Nftables=enabled
+Threads=
+Sources=routeviews,ris,pch
+MatchMode=path
+Updates=disabled
+MaxUpdates=8
+DownloadThreads=8
+FeedThreads=
+FreshnessHours=24
+RibsPerSource=1
+MinAgeMinutes=20
+PchPops=4
+PchSeed=0
+VagueMaxIPv4=16
+VagueMaxIPv6=32
+CacheDir=temp/cache
+KeepCache=enabled
+Timeout=600
+IdleTimeout=60
+FileTimeout=600
+Retries=3
+
+[CN]
+Name=China Mainland
+ASN=4134,4538,4837,7497,9808,9929,23911
+RemarksASN=China Telecom, CERNET (教育网), China Unicom, CSTNET (科技网/中科院), China Mobile, CUII (China Unicom Industrial Internet Backbone), CERNET2 (China Next Generation Internet Beijing Internet Exchange, CNGI-6IX, IPv6)
+
+[IR]
+Name=Iran
+ASN=39533,49666,216067
+RemarksASN=Shell: Asympto Networks Kft. (教育网, Educational Networks), TIC, Shell: BHS Solutions GmbH (CBB, Core-Backbone)

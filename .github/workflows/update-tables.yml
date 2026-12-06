@@ -1,0 +1,81 @@
+name: update-tables
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-tables
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Prepare git
+        run: |
+          if git init -q --object-format=sha256 /tmp/probe-sha256 2>/dev/null; then
+            echo "system git supports sha256"
+            rm -rf /tmp/probe-sha256
+            exit 0
+          fi
+          echo "system git is sha1 only, building a sha256 capable git"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libssl-dev libcurl4-openssl-dev libexpat1-dev gettext zlib1g-dev curl
+          rm -rf /tmp/git-src /tmp/git-src.tar.gz && mkdir -p /tmp/git-src
+          fetched=no
+          for candidate in "https://www.kernel.org/pub/software/scm/git/git-2.47.1.tar.gz" "https://github.com/git/git/archive/refs/tags/v2.47.1.tar.gz"; do
+            if curl -fsSL --retry 3 "$candidate" -o /tmp/git-src.tar.gz; then
+              fetched=yes
+              break
+            fi
+          done
+          test "$fetched" = "yes"
+          tar -xzf /tmp/git-src.tar.gz -C /tmp/git-src --strip-components=1
+          make -C /tmp/git-src -j"$(nproc)" NO_GETTEXT=1 NO_TCLTK=1 prefix=/usr/local all > /tmp/git-build.log 2>&1 || { tail -40 /tmp/git-build.log; exit 1; }
+          sudo make -C /tmp/git-src NO_GETTEXT=1 NO_TCLTK=1 prefix=/usr/local install >> /tmp/git-build.log 2>&1 || { tail -40 /tmp/git-build.log; exit 1; }
+          hash -r
+          rm -rf /tmp/probe-sha256
+          git init -q --object-format=sha256 /tmp/probe-sha256
+          rm -rf /tmp/probe-sha256
+          git --version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache: false
+
+      - name: Build
+        run: |
+          cd src
+          CGO_ENABLED=0 go build -trimpath -o /tmp/bgpTableExtratTool ./cmd/bgpTableExtratTool
+
+      - name: Extract
+        run: |
+          /tmp/bgpTableExtratTool -c config.txt -cache /tmp/bgp-cache -log INFO
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$GITHUB_REF_NAME"
+          git add artifacts
+          if git diff --cached --quiet; then
+            echo "artifacts unchanged"
+            exit 0
+          fi
+          git commit -m "update artifacts $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase --autostash origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
